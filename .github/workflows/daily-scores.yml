@@ -10,8 +10,6 @@ on:
   schedule:
     - cron: "17 13 * * *" # off the hour, when GitHub's scheduler is less busy
   workflow_dispatch:
-  push:
-    branches: [daily-scores] # TEMPORARY: remove before merging
 
 permissions:
   contents: write # push to the data branch

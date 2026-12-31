@@ -7,8 +7,7 @@ PYTHONPATH must point at ``src/sagemaker`` (not ``src``): the installed SageMake
 SDK owns the top-level ``sagemaker`` name, so this package must be imported as
 plain ``pipeline``.
 
-``--upsert`` is the deployment path, run by the sagemaker-pipeline job in
-.github/workflows/deploy.yml on every push to main. Terraform owns the role and
+``--upsert`` is the deployment path, run by hand after a Terraform apply. Terraform owns the role and
 the model package group but not the pipeline: compiling the definition uploads
 sourcedir.tar.gz to S3 and embeds the role ARN, so it can only happen after
 Terraform has applied.

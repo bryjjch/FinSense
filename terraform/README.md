@@ -1,5 +1,8 @@
 # FinSense infrastructure
 
+> **Not deployed by CI.** The site no longer uses this stack, and the workflow that applied
+> it was removed. References to CI below describe how it used to run.
+
 Terraform for the whole AWS stack. The root module here is what CI runs
 (`working-directory: terraform`); everything it manages lives in a child module under
 `modules/`.
@@ -17,7 +20,7 @@ Terraform for the whole AWS stack. The root module here is what CI runs
 | `versions.tf` | Terraform ≥ 1.5, AWS provider ~> 5.0, and the S3 backend declaration |
 | `providers.tf` | The AWS provider and the caller-identity lookup |
 | `moved.tf` | State migration for the s3-bucket inlining; see the note in the file |
-| `env/prod.tfvars` | Production values, applied by `.github/workflows/deploy.yml` |
+| `env/prod.tfvars` | Production values |
 | `backend.hcl` | S3 backend config, passed to `terraform init -backend-config=` |
 | `terraform.tfvars.example` | Template for local-only overrides (secret ARNs, dev toggles) |
 

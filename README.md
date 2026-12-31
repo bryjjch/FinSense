@@ -4,23 +4,33 @@ FinSense is a financial news sentiment tool: a fine-tuned FinBERT classifier sco
 
 <img width="1484" height="766" alt="Screenshot 2026-07-28 at 9 31 42 PM" src="https://github.com/user-attachments/assets/acedfbab-e783-4d37-8759-d9f0557554f2" />
 
-A daily job collects news and social text per ticker and scores it. Confident predictions are kept as new training data; uncertain ones are routed to an LLM for labeling -- so the labeled corpus grows every day with no manual annotation. A SageMaker training pipeline turns that corpus into a new model version, registered if it clears a macro-F1 gate and promoted to the live endpoint after human approval.
+A daily GitHub Actions job collects news for 275 large US-listed companies, scores it with the model on the runner, and publishes one JSON file that the site reads. The site has no backend.
 
-The whole system is serverless and reproducible: the model runs on a SageMaker Serverless Inference endpoint behind an HTTP API, and all infrastructure -- nine Lambdas, the API, buckets, queues, and IAM -- is defined in Terraform. Every push to main deploys.
+```
+GitHub Actions, daily 13:17 UTC            `data` branch              Vercel
+┌────────────────────────────────┐      ┌────────────────┐      ┌─────────────┐
+│ Google News ─► FinBERT ─► JSON │ ───► │ sentiment.json │ ◄─── │ React site  │
+└───────────────▲────────────────┘      └────────────────┘      └─────────────┘
+                │
+     `model-v1` release (weights)
+```
+
+FinSense originally ran on AWS, with on-demand scoring for any ticker, LLM labeling of uncertain predictions, and a SageMaker retraining pipeline. That code and its Terraform are still here and documented [below](#original-aws-architecture), but the site does not use them and nothing deploys them.
 
 ## Repository layout
 
 | Path | Purpose |
 |------|---------|
-| `src/` | All application and model code — see `src/README.md` |
+| `scripts/score_daily.py` | The daily job: collect, score, write JSON |
+| `src/` | All application and model code — see `src/README.md`. The daily job reuses the news collector, the serving handler and the score aggregation |
 | `src/lambdas/` | The nine Lambda handlers and the `finsense_shared` code layer they share |
 | `src/sagemaker/` | The training pipeline definition and the endpoint's serving handler |
 | `src/training/` | The training package: data prep, MLM, classifier, evaluation, pseudo-labeling |
-| `terraform/` | The whole AWS stack, split into modules — see `terraform/README.md` |
+| `terraform/` | The original AWS stack, split into modules — see `terraform/README.md` |
 | `terraform/modules/` | One module per slice of the stack (storage, queues, pipeline, api, sagemaker, ecr, github-oidc) |
-| `terraform/env/` | `prod.tfvars`, the values CI applies |
-| `.github/workflows/` | `deploy.yml` — the only workflow: test, build images, apply, upsert the pipeline |
-| `scripts/` | Local build helpers: `lambda-build-push.sh`, `image-tag.sh`, `check_lambda_sources.py` |
+| `terraform/env/` | `prod.tfvars`, the production values |
+| `.github/workflows/` | `daily-scores.yml` scores and publishes; `test.yml` runs the tests |
+| `scripts/` | The daily job, plus build helpers for the AWS Lambdas |
 | `frontend/` | React + TypeScript + Vite dashboard (sentiment heatmap, ticker search) |
 | `tests/` | Pytest suite covering the training package, the Lambda handlers, and the pipeline definition |
 | `notebooks/` | Exploratory notebooks |
@@ -33,10 +43,8 @@ The whole system is serverless and reproducible: the model runs on a SageMaker S
 | Tool | Needed for |
 |------|-----------|
 | Python ≥ 3.10 (CI uses 3.12) | The training package, the Lambda handlers, the pipeline build script |
-| Docker | Building the Lambda container images (`linux/amd64`) |
-| Terraform ≥ 1.5 (CI pins 1.15.8) | The infrastructure |
-| AWS CLI v2, with credentials | Terraform, ECR pushes, reading outputs |
 | Node ≥ 20 | The frontend |
+| Docker, Terraform ≥ 1.5, AWS CLI v2 | Only for redeploying the AWS stack |
 
 ### Python
 
@@ -60,18 +68,40 @@ extra, so use the CI combination if you are changing `src/sagemaker/pipeline/`.
 ```bash
 cd frontend
 npm install
-cp .env.example .env.local   # set VITE_API_BASE_URL to the deployed API base URL
 npm run dev
 ```
 
-The API base URL comes from `terraform -chdir=terraform output -raw http_api_invoke_url`.
-Add `http://localhost:5173` to `cors_allow_origins` for local development against a
-deployed API.
+It needs no configuration: the site reads the published `sentiment.json`. Vercel deploys
+`frontend/` on every push to `main`.
+
+### Daily scores
+
+`daily-scores.yml` runs once a day, or on demand from the Actions tab. Each run replaces
+the only commit on the `data` branch. If fewer than 80% of tickers return news, the run
+fails and the previous scores stay up. GitHub may pause the schedule after 60 days without
+repository activity; re-enable it from the Actions tab.
+
+To run the same job locally:
+
+```bash
+gh release download model-v1 && mkdir -p model && tar xzf finsense-model.tar.gz -C model
+pip install torch==2.13.0 transformers==5.5.3 numpy==2.1.3 boto3
+python scripts/score_daily.py --model-dir model --out sentiment.json
+```
+
+To ship a new model, publish it as a new release and update `MODEL_TAG` and `MODEL_SHA256`
+in the workflow. The released weights are licensed CC BY-NC-SA 3.0, following Financial
+PhraseBank, so they are for non-commercial use.
+
+## Original AWS architecture
+
+> The site no longer uses this stack and no workflow deploys it. This section describes
+> how it was built and run.
 
 ### AWS, one time per account
 
-The state backend, the CI roles, and a few pieces of data live outside the normal deploy
-path. Do these once, from a workstation with admin credentials.
+The state backend and a few pieces of data live outside Terraform. Do these
+once, from a workstation with admin credentials.
 
 1. **Create the state backend** — the S3 bucket and DynamoDB lock table named in
    `terraform/backend.hcl` (`finsense-terraform-state-bucket`,
@@ -106,20 +136,7 @@ path. Do these once, from a workstation with admin credentials.
    Only the first apply needs `-var image_tag=...`; after step 2 the tag is picked up
    automatically from the generated `image_tag.auto.tfvars`.
 
-4. **Set the GitHub Actions repository variables** so CI can take over:
-
-   | Variable | Value |
-   |----------|-------|
-   | `AWS_REGION` | e.g. `us-east-1` |
-   | `AWS_PLAN_ROLE_ARN` | `terraform output -raw github_plan_role_arn` |
-   | `AWS_APPLY_ROLE_ARN` | `terraform output -raw github_apply_role_arn` |
-   | `TF_VAR_GOOGLE_SECRET_ARN` | the Google secret ARN (required) |
-   | `TF_VAR_OPENAI_SECRET_ARN` | the OpenAI secret ARN (optional) |
-   | `TF_VAR_REDDIT_CREDENTIALS_SECRET_ARN` | the Reddit secret ARN (optional) |
-
-   Secret ARNs are not in `env/prod.tfvars` because they carry the account ID.
-
-5. **Seed the Financial PhraseBank corpus.** The training pipeline reads it from S3, and
+4. **Seed the Financial PhraseBank corpus.** The training pipeline reads it from S3, and
    it is licence-gated, so it is not in the repo and not a Terraform-managed object:
 
    ```bash
@@ -127,10 +144,7 @@ path. Do these once, from a workstation with admin credentials.
      "s3://$(terraform -chdir=terraform output -raw data_bucket_name)/reference/phrasebank/"
    ```
 
-After this, pushing to `main` is the only deploy step. There are no AWS keys in the
-repository or in GitHub — CI authenticates with OIDC.
-
-## AWS architecture
+### Overview
 
 ```
                  EventBridge (daily cron)
@@ -170,7 +184,7 @@ repository or in GitHub — CI authenticates with OIDC.
    └─────────────────────────────────────────────────┘
 ```
 
-### Storage
+#### Storage
 
 Two S3 buckets and one DynamoDB table, all in `modules/storage`:
 
@@ -187,7 +201,7 @@ Two S3 buckets and one DynamoDB table, all in `modules/storage`:
 
 Both buckets are private, encrypted, versioned and TLS-only.
 
-### Daily ingestion pipeline
+#### Daily ingestion pipeline
 
 An EventBridge cron fires `pipeline_dispatch` once a day (13:00 UTC). Each stage is a
 single-purpose Lambda consuming one SQS queue and producing onto the next; the four
@@ -200,7 +214,7 @@ clears `low_conf_top_prob` (0.65) go straight to `curated/` as training data; th
 are routed to `pipeline_label`, which asks an LLM for a label and writes that to
 `pseudo/` and `curated/`. The per-symbol aggregate goes onto the cache-write queue.
 
-### HTTP API
+#### HTTP API
 
 An API Gateway HTTP API (v2) with CORS and stage-level throttling fronts three Lambdas.
 Two access patterns coexist: `POST /sentiment/by-symbol` collects live text and invokes
@@ -212,7 +226,7 @@ Both paths reach DynamoDB through the same cache-write queue. `cache_write` is t
 function with write access to the table, and its put is conditional on `updated_at` not
 regressing, so queue reordering can never overwrite a symbol with older data.
 
-### Inference and retraining
+#### Inference and retraining
 
 The model is served from a **SageMaker Serverless Inference** endpoint, which removes
 idle cost for a workload with infrequent demand at the price of cold-start latency after
@@ -226,53 +240,3 @@ registers nothing. Approving the package emits an EventBridge event that invokes
 `model_promote`, which mints a model and endpoint config and updates the endpoint in
 place, pruning all but the last `model_versions_to_keep` (3) generations. Rollback is the
 same mechanism in reverse: re-approve an older package.
-
-## CI/CD
-
-`.github/workflows/deploy.yml` is the only workflow. Pull requests get a plan; merging to
-`main` deploys. Five jobs:
-
-```
-test ──┐
-       ├──► images (matrix × 9) ──► terraform ──► sagemaker-pipeline
-tag ───┘
-```
-
-1. **test** — installs `[train,dev,pipeline]`, checks every Lambda source compiles
-   (`scripts/check_lambda_sources.py`), asserts the SageMaker SDK is importable so the
-   pipeline-definition tests cannot silently skip, then runs `pytest`.
-2. **tag** — computes the image tag once, so every downstream job agrees on it.
-3. **images** — builds the nine Lambda images in parallel and pushes them to ECR. Pull
-   requests build but never push; the plan role has no ECR write access.
-4. **terraform** — `fmt -check`, `init`, `validate`, `plan` against `env/prod.tfvars`.
-   On a pull request the plan is posted as a comment (one comment, updated in place); on
-   `main` it is applied.
-5. **sagemaker-pipeline** — runs `build_pipeline.py --upsert`, reading the role ARN,
-   pipeline name and bucket from Terraform outputs.
-
-A few details are load-bearing:
-
-- **The image tag is the git tree hash of `src/lambdas`**, not the commit SHA
-  (`scripts/image-tag.sh`). It changes if and only if Lambda source, dependencies or
-  Dockerfiles change, so a Terraform-only or frontend-only commit reuses the existing
-  tag, `terraform plan` shows nothing to do, and the ECR skip-check rebuilds nothing.
-  Because a moving base image does not change the tree, forcing a rebuild after a base
-  update needs the workflow's `rebuild_images` input.
-- **ECR repositories use immutable tags**, so re-pushing an existing tag is a hard error.
-  Each matrix job checks `describe-images` first and skips if the tag is already there.
-- **CI assumes a role via GitHub OIDC** — the plan role on pull requests, the apply role
-  on `main` — with the trust policy pinned to this repository and branch
-  (`terraform/modules/github-oidc/`). There are no AWS keys anywhere.
-- **Concurrency is serialized, not cancelled.** A queued run waits, so two applies never
-  overlap; `init` and `plan` also use `-lock-timeout=5m` for contending pull requests.
-
-Three things deliberately stay outside the Terraform apply:
-
-- **The training pipeline definition.** Compiling it uploads `sourcedir.tar.gz` to S3 and
-  embeds the role ARN Terraform creates, so it can only be built *after* an apply — hence
-  the separate post-apply job. `upsert` is idempotent.
-- **The SageMaker model, endpoint config and endpoint.** `model_promote` owns these.
-  Describing them in Terraform would mean every deploy needed the 405 MB `model.tar.gz`
-  on disk, and every retrain would surface as drift.
-- **The Financial PhraseBank corpus.** A Terraform-managed upload would call `filemd5()`
-  on a local copy during *every* plan, which no CI runner has.

@@ -40,6 +40,8 @@ export default function App() {
   const [searchError, setSearchError] = useState<string | null>(null)
   const [searchResult, setSearchResult] = useState<SentimentRow | null>(null)
   const [searchSource, setSearchSource] = useState<SearchResultContext>(null)
+  const [suggestions, setSuggestions] = useState<string[]>([])
+
   const [detailRow, setDetailRow] = useState<SentimentRow | null>(null)
 
   useEffect(() => {
@@ -68,13 +70,18 @@ export default function App() {
     return mergeHeatmapRows(defaults, heatmapExtras)
   }, [rowsBySymbol, heatmapExtras])
 
-  const suggestions = useMemo(() => {
-    const prefix = query.trim().toUpperCase()
-    if (!prefix) return []
-    return [...rowsBySymbol.keys()]
-      .filter((sym) => sym.startsWith(prefix))
-      .slice(0, MAX_SUGGESTIONS)
-  }, [query, rowsBySymbol])
+  // AutoComplete shows its spinner until this hands it a new array.
+  const onSuggest = useCallback(
+    (raw: string) => {
+      const prefix = raw.trim().toUpperCase()
+      setSuggestions(
+        [...rowsBySymbol.keys()]
+          .filter((sym) => sym.startsWith(prefix))
+          .slice(0, MAX_SUGGESTIONS),
+      )
+    },
+    [rowsBySymbol],
+  )
 
   const runSearch = useCallback(
     (rawQuery: string) => {
@@ -94,7 +101,7 @@ export default function App() {
       const row = rowsBySymbol.get(sym)
       if (!row) {
         setSearchError(
-          `${sym} is not covered. FinSense scores ${rowsBySymbol.size} large US companies each day.`,
+          `${sym} is not covered. FinSense scores ${rowsBySymbol.size} large US-listed companies each day.`,
         )
         return
       }
@@ -162,6 +169,7 @@ export default function App() {
               query={query}
               onQueryChange={setQuery}
               onSubmit={onSearch}
+              onSuggest={onSuggest}
               onSuggestionSelect={onSuggestionSelect}
               searchError={searchError}
               suggestions={suggestions}

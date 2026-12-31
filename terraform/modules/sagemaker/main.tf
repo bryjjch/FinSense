@@ -213,9 +213,8 @@ resource "aws_iam_role_policy" "pipeline" {
 # by the SageMaker SDK (src/sagemaker/pipeline/build_pipeline.py), which uploads
 # sourcedir.tar.gz to S3 while compiling and bakes the pipeline role's ARN into the
 # JSON. Managing it here meant Terraform needed a generated file that could only be
-# generated after Terraform had run. CI breaks the cycle by applying Terraform first,
-# then running `build_pipeline.py --upsert` with the role ARN from an output.
-# See the sagemaker-pipeline job in .github/workflows/deploy.yml.
+# generated after Terraform had run. Apply Terraform first, then run
+# `build_pipeline.py --upsert` with the role ARN from an output.
 # ---------------------------------------------------------------------------
 
 resource "aws_sagemaker_model_package_group" "this" {

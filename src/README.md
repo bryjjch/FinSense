@@ -24,4 +24,8 @@ Three packages, split by where the code runs.
 `sagemaker/` is the bridge: its entry points wrap `training/`'s CLIs, and the training
 package is copied into each step's source tarball by the estimator's `dependencies`.
 
+The daily job (`scripts/score_daily.py`) runs outside AWS and reuses three pieces from here:
+the news collector and score aggregation in `lambdas/finsense_shared/`, and the serving
+handler in `sagemaker/serving/code/`. The rest is the original AWS stack.
+
 Each folder has its own README with the details.

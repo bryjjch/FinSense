@@ -15,6 +15,7 @@ type Props = {
   query: string
   onQueryChange: (q: string) => void
   onSubmit: (e: FormEvent) => void
+  onSuggest: (q: string) => void
   onSuggestionSelect: (symbol: string) => void
   searchError: string | null
   suggestions: string[]
@@ -34,6 +35,7 @@ export function SearchPanel({
   query,
   onQueryChange,
   onSubmit,
+  onSuggest,
   onSuggestionSelect,
   searchError,
   suggestions,
@@ -41,9 +43,6 @@ export function SearchPanel({
   searchSource,
   onAddToHeatmap,
 }: Props) {
-  // Suggestions are derived from the query in App, so there is nothing to fetch here.
-  const onComplete = () => {}
-
   function onChange(e: AutoCompleteChangeEvent) {
     const v = typeof e.value === 'string' ? e.value : ''
     onQueryChange(v.toUpperCase())
@@ -80,7 +79,7 @@ export function SearchPanel({
           </p>
         </div>
         <span className="rounded-full bg-[color:var(--color-fs-blue-soft)] px-3 py-1 font-mono text-[11px] font-medium text-[color:var(--color-fs-blue-deep)]">
-          Large US companies
+          US-listed companies
         </span>
       </div>
 
@@ -97,7 +96,7 @@ export function SearchPanel({
             inputId="ticker-search"
             value={query}
             suggestions={suggestions}
-            completeMethod={onComplete}
+            completeMethod={(e) => onSuggest(e.query)}
             onChange={onChange}
             onSelect={onSelect}
             placeholder="Search ticker (e.g. AAPL)"

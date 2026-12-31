@@ -4,9 +4,7 @@
 # If no function names are given, builds all nine.
 # Requires: docker, aws CLI, terraform output available in terraform/.
 #
-# CI does this too (.github/workflows/deploy.yml). This script stays for local
-# iteration; both derive the same tag from scripts/image-tag.sh, so an image built
-# here and an image built by CI from the same commit are interchangeable.
+# The image tag comes from scripts/image-tag.sh.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
