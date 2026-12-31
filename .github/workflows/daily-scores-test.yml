@@ -1,0 +1,34 @@
+name: daily-scores-test
+
+# Trial of scoring without AWS: can a hosted runner reach the news feed, and is it fast
+# enough? Uses the public FinBERT, which has the same architecture as the FinSense model
+# but different label order, so its scores are meaningless and are thrown away.
+
+on:
+  push:
+    branches: [daily-scores-test]
+
+permissions:
+  contents: read
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3] # separate machines, so separate IP addresses
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -q torch==2.13.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers==5.5.3 numpy==2.1.3 boto3
+      - name: Download a public stand-in model
+        run: hf download ProsusAI/finbert config.json pytorch_model.bin vocab.txt tokenizer_config.json special_tokens_map.json --local-dir model
+      - name: Collect and score
+        run: python scripts/score_daily.py --model-dir model --out sentiment.json
