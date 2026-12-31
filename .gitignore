@@ -1,6 +1,9 @@
 # Project-specific
 serp_api_key.py
 model.tar.gz
+finsense-model.tar.gz
+/model/
+/sentiment.json
 
 outputs/
 data/FinancialPhraseBank-v1.0.zip

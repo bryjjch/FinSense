@@ -10,13 +10,13 @@ export function upsertHeatmapExtra(
   return [...rest, row]
 }
 
-/** Server rows with user-added overlays; extras win on duplicate symbols. */
+/** Default rows with user-added overlays; extras win on duplicate symbols. */
 export function mergeHeatmapRows(
-  server: SentimentRow[],
+  defaults: SentimentRow[],
   extras: SentimentRow[],
 ): SentimentRow[] {
   const map = new Map<string, SentimentRow>()
-  for (const r of server) map.set(r.symbol.toUpperCase(), r)
+  for (const r of defaults) map.set(r.symbol.toUpperCase(), r)
   for (const r of extras) map.set(r.symbol.toUpperCase(), r)
   return [...map.values()].sort((a, b) =>
     a.symbol.localeCompare(b.symbol),

@@ -1,6 +1,6 @@
 /**
  * Default symbols shown on the heatmap on first load.
- * Kept in sync with Terraform `top_tickers_json` default (`variables.tf`).
+ * Every symbol here must be in `ticker_names_us.json`, which the daily job scores.
  */
 export const DEFAULT_HEATMAP_SYMBOLS = [
   'AAPL',

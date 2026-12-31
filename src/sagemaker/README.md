@@ -85,8 +85,7 @@ which is why those two URIs are the real dependency pins for training and servin
 
 The definition is not a Terraform resource. Compiling it uploads `sourcedir.tar.gz` to S3
 and embeds the pipeline role ARN Terraform creates, so it can only be built *after* an
-apply. CI does this as a post-apply job on every push to `main`, and `upsert` is
-idempotent:
+apply. Run it by hand after applying; `upsert` is idempotent:
 
 ```bash
 PYTHONPATH=src/sagemaker python -m pipeline.build_pipeline \

@@ -141,9 +141,8 @@ The layer every image copies in. Handlers stay thin because the contracts live h
 
 Each `Dockerfile` copies `finsense_shared/` and its own `handler.py` into the Lambda task
 root, with `src/lambdas` as the build context — so a Dockerfile is only valid when built
-from that directory. `scripts/lambda-build-push.sh` does this for all nine locally; CI
-does the same in a matrix. Both derive the tag from `scripts/image-tag.sh`, so images
-built either way from the same commit are interchangeable.
+from that directory. `scripts/lambda-build-push.sh` does this for all nine, tagging
+them with `scripts/image-tag.sh`.
 
 `scripts/check_lambda_sources.py` compiles every file first: Docker's `COPY` is
 byte-for-byte, so a file Python cannot parse builds and pushes cleanly and then fails at

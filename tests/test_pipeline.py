@@ -265,8 +265,8 @@ def compiled_definition() -> dict:
 class TestPipelineDefinition:
     """Verify the pipeline definition compiles to JSON without AWS credentials.
 
-    CI upserts this definition straight to SageMaker (see .github/workflows/deploy.yml),
-    so a definition that fails to compile must fail the build rather than skip.
+    ``build_pipeline.py --upsert`` sends this definition straight to SageMaker, so one
+    that fails to compile must fail the build rather than skip.
     """
 
     def test_top_level_steps(self, compiled_definition):

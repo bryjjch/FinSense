@@ -1,6 +1,6 @@
-# Production variable values, applied by .github/workflows/deploy.yml.
+# Production variable values.
 #
-# image_tag is not set here; CI passes it with -var from scripts/image-tag.sh.
+# image_tag is not set here; scripts/lambda-build-push.sh writes it to image_tag.auto.tfvars.
 
 aws_region   = "us-east-1"
 project_name = "finsense"
