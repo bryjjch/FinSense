@@ -1,26 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { AutoComplete, type AutoCompleteChangeEvent, type AutoCompleteSelectEvent } from 'primereact/autocomplete'
 import { Button } from 'primereact/button'
 import { Card } from 'primereact/card'
 import { Message } from 'primereact/message'
-import { ProgressSpinner } from 'primereact/progressspinner'
 import { Tag } from 'primereact/tag'
 import { formatScore } from '../formatScore'
 import { scoreToAccent, scoreToCardStyle } from '../scoreColor'
 import type { SentimentRow } from '../types'
 
-export type SearchResultContext = 'heatmap' | 'saved' | 'fresh' | null
+export type SearchResultContext = 'heatmap' | 'daily' | null
 
 type Props = {
   className?: string
   query: string
   onQueryChange: (q: string) => void
   onSubmit: (e: FormEvent) => void
-  onSuggestionRequest: (q: string) => void
   onSuggestionSelect: (symbol: string) => void
   searchError: string | null
-  searchLoading: boolean
-  suggestionLoading: boolean
   suggestions: string[]
   searchResult: SentimentRow | null
   searchSource: SearchResultContext
@@ -28,9 +24,8 @@ type Props = {
 }
 
 function contextLine(source: SearchResultContext): string | null {
-  if (source === 'heatmap') return 'This symbol is already on your heatmap below.'
-  if (source === 'saved') return 'Using the latest saved score for this symbol.'
-  if (source === 'fresh') return 'Just finished a full pass over recent coverage.'
+  if (source === 'heatmap') return 'This symbol is on your heatmap below.'
+  if (source === 'daily') return 'Score from the latest daily update.'
   return null
 }
 
@@ -39,33 +34,14 @@ export function SearchPanel({
   query,
   onQueryChange,
   onSubmit,
-  onSuggestionRequest,
   onSuggestionSelect,
   searchError,
-  searchLoading,
-  suggestionLoading,
   suggestions,
   searchResult,
   searchSource,
   onAddToHeatmap,
 }: Props) {
-  const [debouncedQuery, setDebouncedQuery] = useState(query)
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => setDebouncedQuery(query), 180)
-    return () => window.clearTimeout(handle)
-  }, [query])
-
-  useEffect(() => {
-    const normalized = debouncedQuery.trim().toUpperCase()
-    if (normalized.length < 2) {
-      onSuggestionRequest('')
-      return
-    }
-    onSuggestionRequest(normalized)
-  }, [debouncedQuery, onSuggestionRequest])
-
-  // AutoComplete fires on input change; suggestion fetch is debounced via debouncedQuery effect above.
+  // Suggestions are derived from the query in App, so there is nothing to fetch here.
   const onComplete = () => {}
 
   function onChange(e: AutoCompleteChangeEvent) {
@@ -78,8 +54,7 @@ export function SearchPanel({
     if (v) onSuggestionSelect(v)
   }
 
-  const resultHint =
-    searchResult && !searchLoading ? contextLine(searchSource) : null
+  const resultHint = searchResult ? contextLine(searchSource) : null
   const accent = searchResult ? scoreToAccent(searchResult.score) : null
 
   return (
@@ -105,7 +80,7 @@ export function SearchPanel({
           </p>
         </div>
         <span className="rounded-full bg-[color:var(--color-fs-blue-soft)] px-3 py-1 font-mono text-[11px] font-medium text-[color:var(--color-fs-blue-deep)]">
-          US equities · 1–5 letters
+          Large US companies
         </span>
       </div>
 
@@ -133,16 +108,12 @@ export function SearchPanel({
             inputStyle={{ width: '100%' }}
             style={{ width: '100%' }}
           />
-          {suggestionLoading ? (
-            <i className="pi pi-spinner pi-spin absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[color:var(--color-fs-text-subtle)]" />
-          ) : null}
         </div>
         <Button
           type="submit"
-          label={searchLoading ? 'Running…' : 'Search'}
-          icon={searchLoading ? 'pi pi-spinner pi-spin' : 'pi pi-arrow-right'}
+          label="Search"
+          icon="pi pi-arrow-right"
           iconPos="right"
-          disabled={searchLoading}
           className="!px-6"
         />
       </form>
@@ -153,22 +124,7 @@ export function SearchPanel({
         </div>
       ) : null}
 
-      {searchLoading ? (
-        <div className="mt-7 flex items-center gap-3 text-sm text-[color:var(--color-fs-text-muted)] fs-result-reveal">
-          <ProgressSpinner
-            style={{ width: '24px', height: '24px' }}
-            strokeWidth="4"
-          />
-          <span>Gathering headlines and scoring…</span>
-          <span className="ml-1 flex gap-1" aria-hidden>
-            <span className="inline-block h-1 w-1 rounded-full bg-[color:var(--color-fs-blue)] fs-loader-dot" />
-            <span className="inline-block h-1 w-1 rounded-full bg-[color:var(--color-fs-blue)] fs-loader-dot" />
-            <span className="inline-block h-1 w-1 rounded-full bg-[color:var(--color-fs-blue)] fs-loader-dot" />
-          </span>
-        </div>
-      ) : null}
-
-      {searchResult && !searchLoading ? (
+      {searchResult ? (
         <div
           key={searchResult.symbol}
           className="mt-7 space-y-6 border-t border-[color:var(--color-fs-border)] pt-6 fs-result-reveal"

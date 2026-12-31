@@ -1,86 +1,15 @@
-import { useEffect, useState } from 'react'
-import { Button } from 'primereact/button'
 import { Dialog } from 'primereact/dialog'
-import { Message } from 'primereact/message'
-import { ProgressSpinner } from 'primereact/progressspinner'
 import { Tag } from 'primereact/tag'
-import { fetchSentimentCacheSymbol, postSentimentBySymbol } from '../api'
 import { formatScore } from '../formatScore'
 import { scoreToAccent, scoreToCardStyle } from '../scoreColor'
 import type { SentimentRow } from '../types'
 
 type Props = {
-  apiBase: string
   row: SentimentRow | null
   onClose: () => void
-  onRowUpdate?: (row: SentimentRow) => void
 }
 
-export function TickerDetailModal({
-  apiBase,
-  row,
-  onClose,
-  onRowUpdate,
-}: Props) {
-  const [detail, setDetail] = useState<SentimentRow | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!row) {
-      setDetail(null)
-      setError(null)
-      setLoading(false)
-      return
-    }
-
-    setDetail(row)
-    setError(null)
-
-    const hasHeadlines =
-      row.recent_headlines && row.recent_headlines.length > 0
-    if (hasHeadlines || !apiBase) {
-      setLoading(false)
-      return
-    }
-
-    let cancelled = false
-    setLoading(true)
-    fetchSentimentCacheSymbol(apiBase, row.symbol)
-      .then((r) => {
-        if (cancelled) return
-        if (r) setDetail(r)
-      })
-      .catch(() => {
-        if (!cancelled) setError('Could not load story links for this symbol.')
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [row, apiBase])
-
-  const display = detail ?? row
-
-  async function runLatestAnalysis() {
-    if (!apiBase || !display) return
-    setRefreshing(true)
-    setError(null)
-    try {
-      const next = await postSentimentBySymbol(apiBase, display.symbol)
-      setDetail(next)
-      onRowUpdate?.(next)
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setRefreshing(false)
-    }
-  }
-
+export function TickerDetailModal({ row: display, onClose }: Props) {
   const headlines = display?.recent_headlines ?? []
   const accent = display ? scoreToAccent(display.score) : null
 
@@ -97,7 +26,7 @@ export function TickerDetailModal({
 
   return (
     <Dialog
-      visible={!!row}
+      visible={!!display}
       onHide={onClose}
       header={headerNode}
       modal
@@ -154,38 +83,10 @@ export function TickerDetailModal({
             </div>
           </div>
 
-          {loading ? (
-            <div className="flex items-center gap-3 text-sm text-[color:var(--color-fs-text-muted)] fs-result-reveal">
-              <ProgressSpinner
-                style={{ width: '20px', height: '20px' }}
-                strokeWidth="4"
-              />
-              <span>Loading related stories…</span>
-            </div>
-          ) : null}
-
-          {error ? (
-            <Message severity="error" text={error} className="w-full" />
-          ) : null}
-
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[color:var(--color-fs-text-subtle)]">
-                Related coverage
-              </h3>
-              {apiBase ? (
-                <Button
-                  type="button"
-                  disabled={refreshing}
-                  onClick={runLatestAnalysis}
-                  label={refreshing ? 'Updating…' : 'Refresh from latest news'}
-                  icon={refreshing ? 'pi pi-spinner pi-spin' : 'pi pi-refresh'}
-                  size="small"
-                  text
-                  severity="info"
-                />
-              ) : null}
-            </div>
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[color:var(--color-fs-text-subtle)]">
+              Related coverage
+            </h3>
             {headlines.length > 0 ? (
               <ul className="mt-4 space-y-3 border-l-2 border-[color:var(--color-fs-blue-soft)] pl-4">
                 {headlines.map((h, i) => (
@@ -205,12 +106,11 @@ export function TickerDetailModal({
                   </li>
                 ))}
               </ul>
-            ) : !loading ? (
+            ) : (
               <p className="mt-4 font-mono text-xs text-[color:var(--color-fs-text-subtle)]">
-                No story links on file for this symbol yet. Try refreshing from
-                latest news.
+                No story links on file for this symbol.
               </p>
-            ) : null}
+            )}
           </div>
         </div>
       ) : null}

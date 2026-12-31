@@ -1,0 +1,67 @@
+name: daily-scores
+
+# Scores the day's news and publishes it for the site to read. Runs entirely on the
+# hosted runner: the model comes from this repo's `model-v1` release, and the result is
+# force-pushed as the only commit on the `data` branch, so history never grows.
+#
+# If too little news comes back, score_daily.py fails and the previous file stays up.
+
+on:
+  schedule:
+    - cron: "17 13 * * *" # off the hour, when GitHub's scheduler is less busy
+  workflow_dispatch:
+  push:
+    branches: [daily-scores] # TEMPORARY: remove before merging
+
+permissions:
+  contents: write # push to the data branch
+
+concurrency:
+  group: daily-scores
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  MODEL_TAG: model-v1
+  MODEL_SHA256: 35f747f61a659af44d522e0105623b815b6b092d7c1f6ba66c08de642ba4fe20
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # boto3 is only imported by finsense_shared; nothing here calls AWS.
+      - name: Install
+        run: |
+          pip install -q torch==2.13.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers==5.5.3 numpy==2.1.3 boto3
+
+      - name: Download the model
+        run: |
+          gh release download "$MODEL_TAG" --pattern finsense-model.tar.gz
+          echo "$MODEL_SHA256  finsense-model.tar.gz" | sha256sum --check
+          mkdir model && tar xzf finsense-model.tar.gz -C model
+
+      - name: Collect and score
+        run: python scripts/score_daily.py --model-dir model --out out/sentiment.json
+
+      # The vercel.json stops Vercel from trying to deploy the data branch.
+      - name: Publish to the data branch
+        working-directory: out
+        run: |
+          mkdir frontend
+          echo '{"git": {"deploymentEnabled": false}}' > frontend/vercel.json
+          cp frontend/vercel.json vercel.json
+          git init -q -b data
+          git add .
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Daily scores $(date -u +%F)"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data

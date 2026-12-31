@@ -10,8 +10,10 @@ export type SentimentRow = {
   article_count?: number
   recent_headlines?: Headline[]
   updated_at?: number
-  expires_at?: number
-  error?: string
-  message?: string
-  detail?: string
+}
+
+export type SentimentSnapshot = {
+  /** Unix seconds when the daily job finished scoring. */
+  generated_at: number
+  rows: SentimentRow[]
 }
